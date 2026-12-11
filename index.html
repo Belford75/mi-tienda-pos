@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0f172a">
+  <title>Mi Negocio</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+
+<body>
+
+  <!-- ENCABEZADO -->
+  <header class="topbar">
+    <h1>Mi Negocio</h1>
+    <span class="badge" id="kpi-tickets-hoy">0 venta(s) hoy</span>
+  </header>
+
+  <!-- CONTENEDOR DE NOTIFICACIONES -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- MODAL DE CONFIRMACIÓN -->
+  <div id="modal-confirm" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-confirm-title">
+    <div class="modal-box">
+      <div id="modal-confirm-title" class="modal-title">Confirmar acción</div>
+      <div id="modal-confirm-text" class="modal-text"></div>
+      <div class="modal-actions">
+        <button type="button" id="modal-cancel-btn" class="btn btn-outline">Cancelar</button>
+        <button type="button" id="modal-accept-btn" class="btn btn-primary">Continuar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PARA EDITAR PRODUCTO -->
+  <div id="modal-editar-producto" class="modal-backdrop" role="dialog" aria-modal="true"
+    aria-labelledby="modal-editar-title">
+    <div class="modal-box modal-box-lg">
+      <div id="modal-editar-title" class="modal-title">Modificar Producto</div>
+      <form id="form-editar-producto" onsubmit="actualizarProducto(event)">
+        <input type="hidden" id="edit-prod-id">
+
+        <div class="form-row">
+          <div>
+            <label for="edit-prod-nombre">Nombre del producto</label>
+            <input type="text" id="edit-prod-nombre" required>
+          </div>
+        </div>
+
+        <div class="form-row grid-3">
+          <div>
+            <label for="edit-prod-compra">Costo compra</label>
+            <input type="number" id="edit-prod-compra" step="0.01" required>
+          </div>
+          <div>
+            <label for="edit-prod-venta">Precio venta</label>
+            <input type="number" id="edit-prod-venta" step="0.01" required>
+          </div>
+          <div>
+            <label for="edit-prod-stock">Stock actual</label>
+            <input type="number" id="edit-prod-stock" step="0.01" min="0" required>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label for="edit-prod-codigo">Código de barras o QR (opcional)</label>
+            <div class="barcode-row">
+              <input type="text" id="edit-prod-codigo" placeholder="Opcional: escanea o escribe código...">
+              <button type="button" class="btn btn-outline btn-sm" onclick="iniciarEscanerEdicion()">Escanear</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="generarCodigoInternoEdicion()">Código
+                interno</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="lector-camara-edit-wrap" class="scanner-box" style="display: none;">
+          <div class="scanner-header">
+            <span>Apunta la cámara al código de barras o QR</span>
+            <button type="button" class="btn btn-danger btn-sm" onclick="detenerEscaner()">Cerrar cámara</button>
+          </div>
+          <div id="lector-camara-edit"></div>
+        </div>
+
+        <div class="modal-actions" style="margin-top: 14px;">
+          <button type="button" class="btn btn-outline" onclick="cerrarModalEditarProducto()">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL PARA ABONAR DEUDA -->
+  <div id="modal-abono-deuda" class="modal-backdrop" role="dialog" aria-modal="true"
+    aria-labelledby="modal-abono-title">
+    <div class="modal-box">
+      <div id="modal-abono-title" class="modal-title">Registrar Abono</div>
+      <p id="abono-cliente-resumen" class="modal-text" style="margin-bottom: 12px;"></p>
+      <form id="form-abono-deuda" onsubmit="registrarAbonoCliente(event)">
+        <input type="hidden" id="abono-cliente-id">
+
+        <div class="form-row">
+          <div>
+            <label for="abono-fecha">Fecha del abono</label>
+            <input type="datetime-local" id="abono-fecha" required>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label for="abono-monto">Monto a abonar</label>
+            <input type="number" id="abono-monto" step="0.01" min="0.01" required>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label for="abono-metodo">Método de pago</label>
+            <select id="abono-metodo">
+              <option value="EFECTIVO">Efectivo</option>
+              <option value="QR_TRANSFERENCIA">QR / Transferencia</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="modal-actions" style="margin-top: 14px;">
+          <button type="button" class="btn btn-outline" onclick="cerrarModalAbono()">Cancelar</button>
+          <button type="submit" class="btn btn-success">Guardar Abono</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <main class="container">
+
+    <!-- VISTA 1: INICIO (DASHBOARD + PUNTO DE VENTA) -->
+    <section id="vista-ventas" class="view active">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="label">Vendido Hoy</div>
+          <div class="value" id="kpi-ventas-hoy">0.00</div>
+        </div>
+        <div class="kpi-card profit">
+          <div class="label">Ganancia Cobrada Hoy</div>
+          <div class="value" id="kpi-ganancia-hoy">0.00</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Nueva Venta</h2>
+          <button type="button" class="btn btn-outline btn-sm" onclick="iniciarEscanerVenta()">Escanear para
+            agregar</button>
+        </div>
+
+        <div id="lector-camara-venta-wrap" class="scanner-box" style="display: none;">
+          <div class="scanner-header">
+            <span>Escanea código para agregar al carrito</span>
+            <button type="button" class="btn btn-danger btn-sm" onclick="detenerEscaner()">Cerrar cámara</button>
+          </div>
+          <div id="lector-camara-venta"></div>
+        </div>
+
+        <div class="form-row two-cols">
+          <div>
+            <label for="buscar-producto">Buscar producto o código</label>
+            <input type="text" id="buscar-producto" placeholder="Ej. Pan, arroz o escanea código..."
+              oninput="filtrarProductosVenta()" onkeydown="manejarEnterBuscadorVenta(event)">
+            <label for="sel-producto" style="margin-top: 8px;">Coincidencias</label>
+            <select id="sel-producto" size="4"></select>
+          </div>
+          <div>
+            <label for="cant-venta">Cantidad</label>
+            <input type="number" id="cant-venta" placeholder="1" value="1" step="0.01" min="0.01">
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-primary" onclick="agregarAlCarrito()">+ Agregar a la venta</button>
+
+        <div class="table-wrap" style="margin-top: 14px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Cant.</th>
+                <th>Subtotal</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="tabla-carrito"></tbody>
+          </table>
+        </div>
+
+        <div class="checkout-box">
+          <div class="checkout-line">
+            <span>Ganancia estimada:</span>
+            <strong id="carrito-ganancia" style="color: var(--success);">0.00</strong>
+          </div>
+          <div class="checkout-line total">
+            <span>Total a cobrar:</span>
+            <span id="carrito-total">0.00</span>
+          </div>
+        </div>
+
+        <div class="form-row grid-2">
+          <div>
+            <label for="tipo-pago">Método de pago</label>
+            <select id="tipo-pago" onchange="alternarSelectorClienteVenta()">
+              <option value="EFECTIVO">Efectivo</option>
+              <option value="QR_TRANSFERENCIA">QR / Transferencia</option>
+              <option value="FIADO">Fiado / Crédito</option>
+            </select>
+          </div>
+          <div id="wrap-cliente-fiado" style="display: none;">
+            <label for="sel-cliente-fiado">Cliente deudor</label>
+            <select id="sel-cliente-fiado"></select>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-success" onclick="confirmarVenta()">Confirmar y Cobrar</button>
+      </div>
+    </section>
+
+    <!-- VISTA 2: PRODUCTOS E INVENTARIO -->
+    <section id="vista-productos" class="view">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Nuevo Producto</h2>
+        </div>
+        <form onsubmit="guardarProducto(event)">
+          <div class="form-row grid-4">
+            <div>
+              <label for="prod-nombre">Nombre del producto</label>
+              <input type="text" id="prod-nombre" placeholder="Ej. Pan o Arroz 1kg" required>
+            </div>
+            <div>
+              <label for="prod-compra">Costo compra</label>
+              <input type="number" id="prod-compra" placeholder="0.00" step="0.01" required>
+            </div>
+            <div>
+              <label for="prod-venta">Precio venta</label>
+              <input type="number" id="prod-venta" placeholder="0.00" step="0.01" required>
+            </div>
+            <div>
+              <label for="prod-stock">Stock inicial</label>
+              <input type="number" id="prod-stock" placeholder="0" step="0.01" required>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div>
+              <label for="prod-codigo">Código de barras o QR (opcional si no tiene, ej. pan)</label>
+              <div class="barcode-row">
+                <input type="text" id="prod-codigo" placeholder="Opcional: escanea o escribe código...">
+                <button type="button" class="btn btn-outline btn-sm"
+                  onclick="iniciarEscanerProducto()">Escanear</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="generarCodigoInterno()">Código
+                  interno</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="lector-camara-wrap" class="scanner-box" style="display: none;">
+            <div class="scanner-header">
+              <span>Apunta la cámara al código de barras o QR</span>
+              <button type="button" class="btn btn-danger btn-sm" onclick="detenerEscaner()">Cerrar cámara</button>
+            </div>
+            <div id="lector-camara-prod"></div>
+          </div>
+
+          <button type="submit" class="btn btn-primary" style="margin-top: 8px;">Guardar en Inventario</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Catálogo e Inventario</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Producto</th>
+                <th>Código</th>
+                <th>Costo</th>
+                <th>Venta</th>
+                <th>Ganancia/u</th>
+                <th>Stock</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-productos"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VISTA 3: DEUDORES Y FIADOS -->
+    <section id="vista-deudores" class="view">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="label">Total por Cobrar</div>
+          <div class="value debt-value" id="kpi-total-deudas">0.00</div>
+        </div>
+        <div class="kpi-card">
+          <div class="label">Clientes con Crédito</div>
+          <div class="value" id="kpi-cant-deudores">0</div>
+        </div>
+      </div>
+
+      <div class="card no-print">
+        <div class="card-header">
+          <h2 class="card-title">Registrar Cliente de Crédito</h2>
+        </div>
+        <form onsubmit="guardarDeudor(event)">
+          <div class="form-row grid-4">
+            <div>
+              <label for="deudor-nombre">Nombre del cliente</label>
+              <input type="text" id="deudor-nombre" placeholder="Ej. Doña Rosa" required>
+            </div>
+            <div>
+              <label for="deudor-telefono">WhatsApp / Teléfono</label>
+              <input type="text" id="deudor-telefono" placeholder="Ej. 59170000000">
+            </div>
+            <div>
+              <label for="deudor-nota">Nota / Referencia</label>
+              <input type="text" id="deudor-nota" placeholder="Ej. Casa esquina">
+            </div>
+            <div>
+              <label for="deudor-saldo-inicial">Saldo inicial (opcional)</label>
+              <input type="number" id="deudor-saldo-inicial" placeholder="0.00" step="0.01" min="0" value="0">
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary">Guardar Deudor</button>
+        </form>
+      </div>
+
+      <div class="card no-print">
+        <div class="card-header">
+          <h2 class="card-title">Clientes con Deuda</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Cliente</th>
+                <th>Total Fiado</th>
+                <th>Abonado</th>
+                <th>Debe</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-deudores"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- FICHA DETALLADA PARA IMPRIMIR Y ENVIAR POR WHATSAPP -->
+      <div id="ficha-deudor-detalle" class="card printable-debt" style="display: none;">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title" id="ficha-deudor-titulo">Estado de Cuenta</h2>
+            <p id="ficha-deudor-subtitulo" class="print-meta"></p>
+          </div>
+          <div class="action-buttons no-print">
+            <button type="button" class="btn btn-success btn-sm" id="btn-enviar-whatsapp">WhatsApp</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="imprimirEstadoDeudor()">Imprimir</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="cerrarFichaDeudor()">Cerrar</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid report-kpis">
+          <div class="kpi-card">
+            <div class="label">Total Comprado a Crédito</div>
+            <div class="value" id="ficha-total-fiado">0.00</div>
+          </div>
+          <div class="kpi-card profit">
+            <div class="label">Total Abonado</div>
+            <div class="value" id="ficha-total-abonado">0.00</div>
+          </div>
+          <div class="kpi-card">
+            <div class="label">Saldo Pendiente</div>
+            <div class="value debt-value" id="ficha-saldo-pendiente">0.00</div>
+          </div>
+          <div class="kpi-card">
+            <div class="label">Teléfono</div>
+            <div class="value sub-kpi" id="ficha-telefono">—</div>
+          </div>
+        </div>
+
+        <h3 class="detail-subtitle">Compras Fiadas</h3>
+        <div class="table-wrap" style="margin-bottom: 14px;">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Detalle / Productos</th>
+                <th>Monto</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-ficha-compras"></tbody>
+          </table>
+        </div>
+
+        <h3 class="detail-subtitle">Abonos Realizados</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Método</th>
+                <th>Abono</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-ficha-abonos"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VISTA 4: GANANCIAS Y REPORTES -->
+    <section id="vista-reportes" class="view">
+      <div class="card printable-report">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">Reporte de Ganancias y Ventas</h2>
+            <p id="print-meta-rango" class="print-meta"></p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm no-print" onclick="imprimirReporte()">Imprimir
+            Reporte</button>
+        </div>
+
+        <div class="form-row grid-2 no-print">
+          <div>
+            <label for="rep-fecha-inicio">Desde</label>
+            <input type="date" id="rep-fecha-inicio" onchange="generarReportes()">
+          </div>
+          <div>
+            <label for="rep-fecha-fin">Hasta</label>
+            <input type="date" id="rep-fecha-fin" onchange="generarReportes()">
+          </div>
+        </div>
+
+        <div class="quick-filters no-print">
+          <button type="button" class="btn btn-outline btn-sm" onclick="aplicarAtajoFecha('hoy')">Hoy</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="aplicarAtajoFecha('7dias')">Últimos 7
+            días</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="aplicarAtajoFecha('mes')">Este mes</button>
+        </div>
+
+        <div class="kpi-grid report-kpis">
+          <div class="kpi-card">
+            <div class="label">Total Vendido</div>
+            <div class="value" id="rep-total-vendido">0.00</div>
+            <div class="sub-text" id="rep-desglose-venta">Contado: 0.00 · Fiado: 0.00</div>
+          </div>
+          <div class="kpi-card profit">
+            <div class="label">Ganancia Cobrada (Real)</div>
+            <div class="value" id="rep-ganancia-neta">0.00</div>
+            <div class="sub-text">Solo ventas al contado</div>
+          </div>
+          <div class="kpi-card">
+            <div class="label">Ganancia en Fiados</div>
+            <div class="value debt-value" id="rep-ganancia-fiados">0.00</div>
+            <div class="sub-text">Pendiente por cobrar</div>
+          </div>
+          <div class="kpi-card">
+            <div class="label">Ventas (Tickets)</div>
+            <div class="value" id="rep-cant-ventas">0</div>
+            <div class="sub-text">Tickets en período</div>
+          </div>
+          <div class="kpi-card">
+            <div class="label">Efectivo / QR</div>
+            <div class="value sub-kpi" id="rep-metodos">0.00 / 0.00</div>
+          </div>
+        </div>
+
+        <div class="report-tabs no-print">
+          <button type="button" id="tab-rep-ventas" class="tab-btn active" onclick="cambiarTabReporte('ventas')">
+            Detalle por Venta
+          </button>
+          <button type="button" id="tab-rep-productos" class="tab-btn" onclick="cambiarTabReporte('productos')">
+            Por Producto Vendido
+          </button>
+        </div>
+
+        <div id="panel-rep-ventas" class="report-panel active">
+          <h3 class="print-section-title">Detalle de Ventas</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Pago</th>
+                  <th>Ganancia</th>
+                  <th>Total</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-reporte-ventas"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="panel-rep-productos" class="report-panel">
+          <h3 class="print-section-title">Resumen por Producto Vendido</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Producto</th>
+                  <th>Cant.</th>
+                  <th>Vendido</th>
+                  <th>Ganancia</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-reporte-productos"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VISTA 5: AJUSTES Y COPIAS DE SEGURIDAD -->
+    <section id="vista-ajustes" class="view">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Copia de Seguridad (SQLite)</h2>
+        </div>
+        <p style="font-size: 14px; color: var(--muted); margin-bottom: 12px;">
+          El navegador guarda los respaldos en tu carpeta de <strong>Descargas</strong> del dispositivo.
+        </p>
+        <div class="info-hint">
+          <strong>Tip de organización:</strong> Crea una carpeta llamada <code>Respaldos_Tienda</code> dentro de
+          <strong>Descargas</strong> y guarda ahí tus archivos <code>.sqlite</code>. El navegador suele recordar la
+          última carpeta usada al abrir el selector para restaurar.
+        </div>
+
+        <button type="button" class="btn btn-success" onclick="descargarRespaldo()" style="margin-bottom: 10px;">
+          Descargar Copia de Seguridad (.sqlite)
+        </button>
+
+        <input type="file" id="input-respaldo" accept=".sqlite,.db,application/octet-stream" style="display:none;"
+          onchange="importarRespaldo(event)">
+        <button type="button" class="btn btn-outline" onclick="abrirSelectorRespaldo()">
+          Restaurar Copia de Seguridad (.sqlite)
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MENÚ INFERIOR DE NAVEGACIÓN -->
+  <nav class="bottom-nav no-print">
+    <button type="button" class="nav-btn active" onclick="cambiarVista('vista-ventas', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path
+          d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
+      </svg>
+      <span>Ventas</span>
+    </button>
+    <button type="button" class="nav-btn" onclick="cambiarVista('vista-productos', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+      </svg>
+      <span>Productos</span>
+    </button>
+    <button type="button" class="nav-btn" onclick="cambiarVista('vista-deudores', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2" />
+        <circle cx="9" cy="7" r="4" />
+        <path d="M23 21v-2a4 4 0 00-3-3.87" />
+        <path d="M16 3.13a4 4 0 010 7.75" />
+      </svg>
+      <span>Deudores</span>
+    </button>
+    <button type="button" class="nav-btn" onclick="cambiarVista('vista-reportes', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M3 3v18h18" />
+        <path d="M7 14l4-4 3 3 5-6" />
+      </svg>
+      <span>Reportes</span>
+    </button>
+    <button type="button" class="nav-btn" onclick="cambiarVista('vista-ajustes', this)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+      </svg>
+      <span>Respaldo</span>
+    </button>
+  </nav>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/localforage/1.10.0/localforage.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./service-worker.js").catch((err) => {
+          console.error("Error al registrar Service Worker:", err);
+        });
+      });
+    }
+  </script>
+</body>
+
+</html>
